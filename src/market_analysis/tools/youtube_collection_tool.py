@@ -499,15 +499,14 @@ class YouTubeCollectionTool(BaseTool):
         """Run transcript scraper for a batch of video IDs"""
         conn = http.client.HTTPSConnection("api.apify.com")
         
-        # Prepare video URLs for batch processing
-        video_urls = []
-        for video_id in video_ids_batch:
-            video_urls.append({"url": f"https://www.youtube.com/watch?v={video_id}"})
+        # Prepare video URLs for batch processing (up to 100 per run)
+        video_urls = [f"https://www.youtube.com/watch?v={video_id}" for video_id in video_ids_batch]
         
         # Prepare the input for the transcript extractor
         payload = json.dumps({
-            "youtubeUrl": video_urls,
-            "transcriptOnly": True
+            "youtube_url": video_urls,
+            "languages": ["en"],
+            "include_metadata": False
         })
         
         headers = {
@@ -516,7 +515,7 @@ class YouTubeCollectionTool(BaseTool):
         }
         
         # Use the sync endpoint
-        url = f"/v2/acts/dz_omar~youtube-transcript-extractor/run-sync-get-dataset-items?token={apify_token}"
+        url = f"/v2/acts/johnvc~YoutubeTranscripts/run-sync-get-dataset-items?token={apify_token}"
         
         print(f"🚀 Extracting transcripts for {len(video_ids_batch)} videos...")
         
@@ -544,14 +543,13 @@ class YouTubeCollectionTool(BaseTool):
         
         for item in transcript_results:
             try:
-                video_url = item.get('VideoURL', '')
-                video_id = video_url.split('/')[-1] if video_url else ''
+                video_id = item.get('video_id', '')
                 
                 if video_id:
                     transcript_data = {
-                        "transcript_available": item.get('hasTranscript', False),
-                        "transcript_length": len(item.get('timestamps', [])),
-                        "transcript_only_text": item.get('transcriptText', '')
+                        "transcript_available": bool(item.get('success')) and not item.get('error'),
+                        "transcript_length": len(item.get('timestamped') or []),
+                        "transcript_only_text": item.get('non_timestamped') or ''
                     }
                     transcript_map[video_id] = transcript_data
                     
